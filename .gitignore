@@ -1,0 +1,6 @@
+*
+!.gitignore
+!README.md
+!LICENSE
+!manifest.cjs
+!release-public.pem
