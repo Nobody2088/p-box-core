@@ -4,3 +4,7 @@
 !LICENSE
 !manifest.cjs
 !release-public.pem
+!build.sh
+!source/
+!source/**
+*.sys

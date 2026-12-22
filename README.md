@@ -1,6 +1,27 @@
+# P-BOX Core
+
+Independent distribution maintained for [P-BOX Desktop](https://github.com/Nobody2088/p-box-desktop). Based on [SagerNet/sing-box v1.14.10](https://github.com/SagerNet/sing-box/tree/v1.14.10). This fork is not sponsored by or affiliated with SagerNet. Upstream import paths remain for source compatibility.
+
+The source tree includes P-BOX changes to failover, health confirmation, DNS policy, routing and the local protocol module. Changes were assembled on 2026-12-22. The package release series starts at **1.0.0**. The core reports **1.14.10-pbox.1** to distinguish upstream compatibility from release order.
+
+## Build from source
+
+Use Go 1.26.5, bash, shasum, curl and unzip on macOS or Linux. The Win32 target fetches WinDivert 2.2.2 from upstream if missing and verifies the digest before compiling.
+
+```sh
+./build.sh darwin-arm64
+./build.sh win32-x64
+```
+
+Outputs are written to `out/TARGET`. No checkout of the desktop or Web project is required.
+
+## Licensing and notices
+
+The release tool and build wrapper are MIT licensed. The derivative core source under `source/` is licensed under GPL-3.0-or-later, subject to the [upstream notice and branding terms](source/LICENSE). Copyright (C) 2022 nekohasekai. The [local sing-vmess module](source/internal/sing-vmess/LICENSE) retains its license. For the embedded WinDivert component, see [license texts](source/common/windivert/assets/LICENSE.txt) and [corresponding upstream source](https://github.com/basil00/WinDivert/tree/v2.2.2). Other dependencies retain their own licenses. Releases are built from the matching source tag in this repository.
+
 # P-BOX core release tools
 
-This repository hosts the open-source manifest tool and public verification key for P-BOX core releases. The MIT license covers this tool only. This repository does not publish the desktop application, user configuration, or user data.
+The release tool and public verification key are independent from the desktop channel. This repository does not publish the desktop application, user configuration, or user data.
 
 ## Verify a release
 
