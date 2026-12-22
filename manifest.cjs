@@ -4,13 +4,13 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { pipeline } = require('node:stream/promises')
 const prefix = Buffer.from('P-BOX-core-update-v1\0')
-const targets = ['darwin-arm64', 'win32-x64']
+const targets = ['darwin-arm64', 'darwin-x64', 'win32-arm64', 'win32-x64']
 const versionPattern = /^(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})$/
 const maxSize = 512 * 1024 * 1024
 
 function validate(m) {
   if (!m || m.schema !== 1 || typeof m.version !== 'string' || !versionPattern.test(m.version) ||
-      !targets.includes(m.target) || m.file !== 'P-BOX-Core-' + m.version + '-' + m.target + '.zip' ||
+      (m.revision !== undefined && (!Number.isSafeInteger(m.revision) || m.revision < 1)) || !targets.includes(m.target) || m.file !== 'P-BOX-Core-' + m.version + '-' + m.target + '.zip' ||
       !Number.isSafeInteger(m.size) || m.size <= 0 || m.size > maxSize ||
       typeof m.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(m.sha256)) throw Error('Invalid manifest')
   return m
@@ -47,7 +47,7 @@ async function run(args) {
   if (op !== 'sign' || args.length !== 5) throw Error('See README for sign and verify usage')
   const stat = await fs.promises.lstat(file)
   if (!stat.isFile() || stat.size > maxSize) throw Error('Invalid package')
-  const m = validate({schema:1, version, target, file:path.basename(file), size:stat.size, sha256:await digest(file)})
+  const m = validate({schema:1, revision:1, version, target, file:path.basename(file), size:stat.size, sha256:await digest(file)})
   const bytes = Buffer.from(JSON.stringify(m))
   const secret = crypto.createPrivateKey(fs.readFileSync(key))
   if (secret.asymmetricKeyType !== 'ed25519') throw Error('Use an Ed25519 key')

@@ -2,16 +2,20 @@
 
 Independent distribution maintained for [P-BOX Desktop](https://github.com/Nobody2088/p-box-desktop). Based on [SagerNet/sing-box v1.14.10](https://github.com/SagerNet/sing-box/tree/v1.14.10). This fork is not sponsored by or affiliated with SagerNet. Upstream import paths remain for source compatibility.
 
-The source tree includes P-BOX changes to failover, health confirmation, DNS policy, routing and the local protocol module. Changes were assembled on 2026-12-22. The package release series starts at **1.0.0**. The core reports **1.14.10-pbox.1** to distinguish upstream compatibility from release order.
+The source tree includes P-BOX changes to failover, health confirmation, DNS policy, routing and the local protocol module. Changes were assembled on 2026-12-22. The version tracks the upstream baseline **1.14.10**. P-BOX revision **1** is printed separately and signed in each manifest. Compare the version first and the revision second. The obsolete preview 1.0.0 used independent numbering.
 
 ## Build from source
 
-Use Go 1.26.5, bash, shasum, curl and unzip on macOS or Linux. The Win32 target fetches WinDivert 2.2.2 from upstream if missing and verifies the digest before compiling.
+Use Go 1.26.5, bash, shasum, curl and unzip on macOS or Linux. The Windows x64 target fetches WinDivert 2.2.2 from upstream if missing and verifies the digest before compiling.
 
 ```sh
 ./build.sh darwin-arm64
+./build.sh darwin-x64
 ./build.sh win32-x64
+./build.sh win32-arm64
 ```
+
+x64 means amd64 (64-bit x86). ARM64 Windows ships without WinDivert. Features requiring WinDivert are unavailable there.
 
 Outputs are written to `out/TARGET`. No checkout of the desktop or Web project is required.
 
