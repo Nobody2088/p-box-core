@@ -47,7 +47,7 @@ async function run(args) {
   if (op !== 'sign' || args.length !== 5) throw Error('See README for sign and verify usage')
   const stat = await fs.promises.lstat(file)
   if (!stat.isFile() || stat.size > maxSize) throw Error('Invalid package')
-  const m = validate({schema:1, revision:1, version, target, file:path.basename(file), size:stat.size, sha256:await digest(file)})
+  const m = validate({schema:1, revision:2, version, target, file:path.basename(file), size:stat.size, sha256:await digest(file)})
   const bytes = Buffer.from(JSON.stringify(m))
   const secret = crypto.createPrivateKey(fs.readFileSync(key))
   if (secret.asymmetricKeyType !== 'ed25519') throw Error('Use an Ed25519 key')

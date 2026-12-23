@@ -2,7 +2,9 @@
 
 Independent distribution maintained for [P-BOX Desktop](https://github.com/Nobody2088/p-box-desktop). Based on [SagerNet/sing-box v1.14.10](https://github.com/SagerNet/sing-box/tree/v1.14.10). This fork is not sponsored by or affiliated with SagerNet. Upstream import paths remain for source compatibility.
 
-The source tree includes P-BOX changes to failover, health confirmation, DNS policy, routing and the local protocol module. Changes were assembled on 2026-12-22. The version tracks the upstream baseline **1.14.10**. P-BOX revision **1** is printed separately and signed in each manifest. Compare the version first and the revision second. The obsolete preview 1.0.0 used independent numbering.
+The source tree includes P-BOX changes to failover, health confirmation, DNS policy, routing and the local protocol module. Changes were assembled on 2026-12-22. The version tracks the upstream baseline **1.14.10**. P-BOX revision **2** is printed separately and signed in each manifest. Compare the version first and the revision second. The obsolete preview 1.0.0 used independent numbering.
+
+Revision 2 adds a local, single-session virtual network interface bridge. The regular core runs without administrative rights. A separate temporary adapter helper built from `source/cmd/tun-agent` never consumes proxy configuration, command strings or route parameters. It opens only the fixed P-BOX adapter and forwards bounded IP packets to the regular core after peer checks. The adapter closes on session loss. The desktop app pins helper hashes and requests operating-system approval.
 
 ## Build from source
 
@@ -39,7 +41,7 @@ A successful verification checks the Ed25519 signature, file length and SHA-256 
 
 ## Maintainers
 
-Publish only redistributable packages. Use a stable tag `vMAJOR.MINOR.PATCH` matching the enclosed version. For each target (`darwin-arm64` or `win32-x64`), name the file `P-BOX-Core-VERSION-TARGET.zip`. Sign on a trusted offline machine. Keep the private key outside the checkout.
+Publish only redistributable packages. Use tag `vMAJOR.MINOR.PATCH` for revision 1 and `vMAJOR.MINOR.PATCH-pbox.REVISION` for later revisions. For each target (`darwin-arm64`, `darwin-x64`, `win32-x64`, `win32-arm64`), name the file `P-BOX-Core-VERSION-TARGET.zip`. Sign on a trusted offline machine. Keep the private key outside the checkout.
 
 ```sh
 node manifest.cjs sign "$ZIP" "$VERSION" "$TARGET" "$PRIVATE_KEY_PATH"
@@ -49,3 +51,5 @@ node manifest.cjs verify "$ZIP" "manifest-$TARGET.json"
 Attach the ZIP and matching `manifest-TARGET.json` to the same GitHub release. Omit unsupported targets. No release means no update. A manifest signs the exact bytes of its Base64-decoded payload prefixed with the ASCII string `P-BOX-core-update-v1` followed by one zero byte. The client pins the public key independently and must reject mismatched platforms and downgrades.
 
 Never upload private keys, account credentials, node lists, backups, machine settings or unapproved dependencies.
+
+The build also produces `out/TARGET/tun-agent.bin`. Attach the Darwin arm64 and Windows x64 helpers as `P-BOX-Tun-TARGET.bin` separately, never inside core-update ZIPs. Version 1.14.10 revision 2 is paired with Desktop 0.0.4. On older clients update the desktop app first.

@@ -453,7 +453,7 @@ func (t *Inbound) Start(stage adapter.StartStage, scope *adapter.Scope) error {
 		if t.usePlatformInterface {
 			tunInterface, err = t.platformInterface.OpenInterface(&tunOptions, t.platformOptions)
 		} else {
-			tunInterface, err = tun.New(tunOptions)
+			tunInterface, err = openDesktopTun(&tunOptions)
 		}
 		monitor.Finish()
 		t.tunOptions.Name = tunOptions.Name
