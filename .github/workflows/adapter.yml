@@ -1,0 +1,70 @@
+name: Isolated reserved-route adapter check
+on:
+  push:
+    branches: [verify/tun-isolated]
+permissions:
+  contents: read
+jobs:
+  reserved:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest,windows-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: source
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Compile isolated tests
+        run: go test -mod=readonly -trimpath -tags pbox_hosted_check -c -o reserved-check.exe ./internal/adaptertest
+      - name: macOS isolated IPv4 and IPv6
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_ACTIONS" == true ]]
+          sudo -n true
+          routes(){ /usr/sbin/netstat -rn | awk '/^default/{print $1,$2,$3,$4}' | sort; }
+          dns(){ /usr/sbin/scutil --dns | grep nameserver | sort; }
+          reserved(){ /usr/sbin/netstat -rn | grep -Ei '^ *(198\.18\.254|192\.0\.2\.170|2001:db8:(fffe:|:170))' || true; }
+          [[ -z "$(reserved)" ]]
+          before="$(routes)"; resolvers="$(dns)"; devices="$(/sbin/ifconfig -l)"
+          function check_restored(){
+            sleep 2
+            [[ "$before" == "$(routes)" && "$resolvers" == "$(dns)" && -z "$(reserved)" && "$devices" == "$(/sbin/ifconfig -l)" ]] || exit 4
+            echo 'Original default routes, DNS, interfaces and reserved routes verified'
+          }
+          trap check_restored EXIT
+          sudo -n /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin RUNNER_ENVIRONMENT=github-hosted GITHUB_ACTIONS=true PBOX_RESERVED_ONLY=1 ./reserved-check.exe -test.v -test.timeout=25s
+      - name: Windows isolated IPv4 and IPv6
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_ACTIONS -ne 'true') {throw 'hosted only'}
+          if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {throw 'no high token'}
+          function Get-TestRoutes { @(Get-NetRoute | Where-Object { $_.DestinationPrefix -match '^(198\.18\.254|192\.0\.2\.170|2001:db8:(fffe:|:170))' }) }
+          function Get-Baseline {
+            $routes=Get-NetRoute | Where-Object { $_.DestinationPrefix -in @('0.0.0.0/0','::/0') } | Sort-Object InterfaceIndex,DestinationPrefix | Select-Object InterfaceIndex,DestinationPrefix,NextHop,RouteMetric
+            $dns=Get-DnsClientServerAddress | Where-Object ServerAddresses | Sort-Object InterfaceIndex,AddressFamily | Select-Object InterfaceIndex,AddressFamily,ServerAddresses
+            ConvertTo-Json @($routes,$dns) -Depth 6 -Compress
+          }
+          if (@(Get-TestRoutes).Count -or @(Get-NetAdapter | Where-Object Name -like 'PBoxCI*').Count) {throw 'conflict'}
+          $baseline=Get-Baseline
+          try {
+            $env:PBOX_RESERVED_ONLY='1'
+            .\reserved-check.exe -test.v -test.timeout=25s
+            if ($LASTEXITCODE -ne 0){throw 'reserved test failed'}
+          } finally {
+            Start-Sleep 3
+            if (@(Get-TestRoutes).Count -or @(Get-NetAdapter | Where-Object Name -like 'PBoxCI*').Count -or (Get-Baseline) -ne $baseline){throw 'baseline mismatch'}
+            Write-Output 'Original default routes, DNS and reserved routes verified'
+          }
