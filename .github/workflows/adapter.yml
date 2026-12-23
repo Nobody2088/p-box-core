@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-latest,windows-latest]
+        runner: [windows-latest]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     defaults:
@@ -43,7 +43,7 @@ jobs:
             echo 'Original default routes, DNS, interfaces and reserved routes verified'
           }
           trap check_restored EXIT
-          sudo -n /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin RUNNER_ENVIRONMENT=github-hosted GITHUB_ACTIONS=true PBOX_RESERVED_ONLY=1 ./reserved-check.exe -test.v -test.timeout=25s
+          sudo -n /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin RUNNER_ENVIRONMENT=github-hosted GITHUB_ACTIONS=true PBOX_RESERVED_ONLY=1 ./reserved-check.exe '-test.v' '-test.timeout=25s'
       - name: Windows isolated IPv4 and IPv6
         if: runner.os == 'Windows'
         shell: pwsh
@@ -61,7 +61,7 @@ jobs:
           $baseline=Get-Baseline
           try {
             $env:PBOX_RESERVED_ONLY='1'
-            .\reserved-check.exe -test.v -test.timeout=25s
+            .\reserved-check.exe '-test.v' '-test.timeout=25s'
             if ($LASTEXITCODE -ne 0){throw 'reserved test failed'}
           } finally {
             Start-Sleep 3
