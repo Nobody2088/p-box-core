@@ -61,7 +61,7 @@ func accept(c net.Conn, token string, options *tun.Options, watch bool) (tun.Tun
 	options.InterfaceMonitor.RegisterMyInterface(name)
 	d := &Device{wire: w, name: name, ready: make(chan struct{})}
 	if watch {
-		go func() { _, _ = io.Copy(io.Discard, os.Stdin); d.Close() }()
+		go func() { _, _ = io.Copy(io.Discard, os.Stdin); d.Close(); os.Exit(0) }()
 	}
 	return d, nil
 }

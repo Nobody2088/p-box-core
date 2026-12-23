@@ -19,7 +19,8 @@ import (
 	"time"
 )
 
-func TestHostedInterface(t *testing.T) {
+func TestHostedInterface(t *testing.T) { hosted(t, false) }
+func hosted(t *testing.T, full bool) {
 	if os.Getenv("RUNNER_ENVIRONMENT") != "github-hosted" || os.Getenv("GITHUB_ACTIONS") != "true" || os.Getenv("PBOX_RESERVED_ONLY") != "1" {
 		t.Skip()
 	}
@@ -88,12 +89,17 @@ func TestHostedInterface(t *testing.T) {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.Env = append(os.Environ(), "PBOX_BRIDGE_TEST_TOKEN="+token)
+	if full {
+		var cleanup func()
+		cmd, cleanup = restricted(t, token)
+		defer cleanup()
+	}
 	if err = cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 	defer cmd.Process.Kill()
 	var c net.Conn
-	for i := 0; i < 20; i++ {
+	for i := 0; i < 50; i++ {
 		c, err = dial(token)
 		if err == nil {
 			break
@@ -111,11 +117,32 @@ func TestHostedInterface(t *testing.T) {
 	t.Log("real adapter opened; only reserved routes; adapter DNS disabled")
 	guard := time.AfterFunc(15*time.Second, func() { os.Exit(47) })
 	defer guard.Stop()
+	var failed chan error
+	if full {
+		failed = make(chan error, 1)
+		go func() {
+			defer cmd.Process.Kill()
+			time.Sleep(1500 * time.Millisecond)
+			for _, f := range []struct{ network, ip, src string }{{"udp4", "192.0.2.170", "198.18.254.1"}, {"udp6", "2001:db8::170", "2001:db8:fffe::1"}} {
+				if err := queryAdapter(f.network, f.ip, f.src); err != nil {
+					failed <- err
+					return
+				}
+			}
+			failed <- nil
+		}()
+	}
 	err = forward(wire, dev, token, name, guard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = cmd.Wait(); err != nil {
+	if full {
+		if e := <-failed; e != nil {
+			t.Fatal(e)
+		}
+		t.Log("full gVisor core passed A-record DNS over virtual IPv4 and IPv6")
+	}
+	if err = cmd.Wait(); err != nil && !full {
 		t.Fatal(err)
 	}
 	err = dev.Close()
@@ -221,3 +248,34 @@ func TestBridgeChild(t *testing.T) {
 type mockMonitor struct{ tun.DefaultInterfaceMonitor }
 
 func (*mockMonitor) RegisterMyInterface(string) {}
+
+func queryAdapter(network, ip, src string) error {
+	for i := 0; i < 10; i++ {
+		c, err := net.DialUDP(network, nil, &net.UDPAddr{IP: net.ParseIP(ip), Port: 53})
+		if err != nil {
+			time.Sleep(time.Millisecond * 120)
+			continue
+		}
+		if !c.LocalAddr().(*net.UDPAddr).IP.Equal(net.ParseIP(src)) {
+			c.Close()
+			time.Sleep(time.Millisecond * 120)
+			continue
+		}
+		defer c.Close()
+		c.SetDeadline(time.Now().Add(2200 * time.Millisecond))
+		q := []byte{1, 2, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 'p', 'b', 'o', 'x', 4, 't', 'e', 's', 't', 0, 0, 1, 0, 1}
+		if _, e := c.Write(q); e != nil {
+			return e
+		}
+		var b [512]byte
+		n, e := c.Read(b[:])
+		if e != nil {
+			return e
+		}
+		if n < 16 || b[0] != 1 || b[1] != 2 || !bytes.Contains(b[:n], []byte{192, 0, 2, 99}) {
+			return fmt.Errorf("unexpected DNS response")
+		}
+		return nil
+	}
+	return fmt.Errorf("virtual address not selected: %s", network)
+}

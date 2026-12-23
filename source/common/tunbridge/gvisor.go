@@ -12,6 +12,11 @@ import (
 )
 
 func (d *Device) WritePacket(pkt *stack.PacketBuffer) (int, error) {
+	select {
+	case <-d.ready:
+	case <-d.wire.done:
+		return 0, invalid
+	}
 	n := pkt.Size()
 	if n < 20 || n > MaxIP {
 		return 0, invalid

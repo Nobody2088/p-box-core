@@ -1,3 +1,5 @@
+//go:build darwin || windows
+
 // Package tunbridge provides one pre-authorized desktop TUN session.
 // Frames are bounded IP packets. The only control messages are start and liveness.
 package tunbridge
