@@ -1,10 +1,11 @@
 //go:build pbox_hosted_check && (darwin || windows)
 
-package adaptertest
+package tunbridge
 
 import (
 	"bytes"
 	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	tun "github.com/sagernet/sing-tun"
 	"github.com/sagernet/sing/common/control"
@@ -12,6 +13,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"os/exec"
 	"runtime"
 	"testing"
 	"time"
@@ -26,9 +28,12 @@ func TestHostedInterface(t *testing.T) {
 	}
 	watchdog := time.AfterFunc(20*time.Second, func() { os.Exit(42) })
 	defer watchdog.Stop()
+	tokenBytes := make([]byte, 32)
+	rand.Read(tokenBytes)
+	token := hex.EncodeToString(tokenBytes)
 	name := tun.CalculateInterfaceName("")
 	if runtime.GOOS == "windows" {
-		name = fmt.Sprintf("PBoxCI%d", os.Getpid())
+		name = "PBoxTun" + endpoint(token)[:8]
 	}
 	if _, err := net.InterfaceByName(name); err == nil {
 		t.Fatal("interface conflict")
@@ -75,10 +80,80 @@ func TestHostedInterface(t *testing.T) {
 			dev.Close()
 		}
 	}()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(exe, "-test.run=^TestBridgeChild$", "-test.v")
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	cmd.Env = append(os.Environ(), "PBOX_BRIDGE_TEST_TOKEN="+token)
+	if err = cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer cmd.Process.Kill()
+	var c net.Conn
+	for i := 0; i < 20; i++ {
+		c, err = dial(token)
+		if err == nil {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" && !peer(c, cmd.Process.Pid) {
+		t.Fatal("PID check")
+	}
+	wire := link(c)
+	defer wire.Close()
+	t.Log("real adapter opened; only reserved routes; adapter DNS disabled")
+	guard := time.AfterFunc(15*time.Second, func() { os.Exit(47) })
+	defer guard.Stop()
+	err = forward(wire, dev, token, name, guard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	err = dev.Close()
+	closed = true
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Log("abrupt peer exit released tunnel")
+	for i := 0; i < 25; i++ {
+		if _, err = net.InterfaceByName(name); err != nil {
+			return
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	t.Fatal("adapter not removed")
+}
+
+func TestBridgeChild(t *testing.T) {
+	token := os.Getenv("PBOX_BRIDGE_TEST_TOKEN")
+	if os.Getenv("RUNNER_ENVIRONMENT") != "github-hosted" || !Valid(token) {
+		t.Skip()
+	}
+	ln, err := listen(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := ln.Accept()
+	ln.Close()
+	if err != nil || !peer(c, 0) {
+		t.Fatal("client check")
+	}
+	dev, err := accept(c, token, &tun.Options{InterfaceMonitor: &mockMonitor{}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err = dev.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Log("real adapter opened; only reserved routes; adapter DNS disabled")
 	forms := []struct {
 		network, peer, src string
 		offset             int
@@ -138,16 +213,11 @@ func TestHostedInterface(t *testing.T) {
 		}
 		t.Log(f.network, "reserved route packet roundtrip OK")
 	}
-	err = dev.Close()
-	closed = true
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i := 0; i < 25; i++ {
-		if _, err = net.InterfaceByName(name); err != nil {
-			return
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	t.Fatal("adapter not removed")
+
+	fmt.Println("leaving without explicit Close")
+	os.Exit(0)
 }
+
+type mockMonitor struct{ tun.DefaultInterfaceMonitor }
+
+func (*mockMonitor) RegisterMyInterface(string) {}

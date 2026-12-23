@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [windows-latest]
+        runner: [macos-15,windows-latest]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     defaults:
@@ -24,7 +24,7 @@ jobs:
           go-version: '1.26.x'
           cache: false
       - name: Compile isolated tests
-        run: go test -mod=readonly -trimpath -tags pbox_hosted_check -c -o reserved-check.exe ./internal/adaptertest
+        run: go test -mod=readonly -trimpath -tags pbox_hosted_check -c -o reserved-check.exe ./common/tunbridge
       - name: macOS isolated IPv4 and IPv6
         if: runner.os == 'macOS'
         shell: bash
@@ -57,7 +57,7 @@ jobs:
             $dns=Get-DnsClientServerAddress | Where-Object ServerAddresses | Sort-Object InterfaceIndex,AddressFamily | Select-Object InterfaceIndex,AddressFamily,ServerAddresses
             ConvertTo-Json @($routes,$dns) -Depth 6 -Compress
           }
-          if (@(Get-TestRoutes).Count -or @(Get-NetAdapter | Where-Object Name -like 'PBoxCI*').Count) {throw 'conflict'}
+          if (@(Get-TestRoutes).Count -or @(Get-NetAdapter | Where-Object Name -like 'PBoxTun*').Count) {throw 'conflict'}
           $baseline=Get-Baseline
           try {
             $env:PBOX_RESERVED_ONLY='1'
@@ -65,6 +65,6 @@ jobs:
             if ($LASTEXITCODE -ne 0){throw 'reserved test failed'}
           } finally {
             Start-Sleep 3
-            if (@(Get-TestRoutes).Count -or @(Get-NetAdapter | Where-Object Name -like 'PBoxCI*').Count -or (Get-Baseline) -ne $baseline){throw 'baseline mismatch'}
+            if (@(Get-TestRoutes).Count -or @(Get-NetAdapter | Where-Object Name -like 'PBoxTun*').Count -or (Get-Baseline) -ne $baseline){throw 'baseline mismatch'}
             Write-Output 'Original default routes, DNS and reserved routes verified'
           }
