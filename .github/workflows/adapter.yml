@@ -25,12 +25,19 @@ jobs:
           cache: false
       - name: Compile actual Windows core
         if: runner.os == 'Windows'
-        shell: bash
+        shell: pwsh
         run: |
-          set -euo pipefail
-          bash ../build.sh win32-x64
-          mkdir "中文 桥接"
-          cp ../out/win32-x64/p-box-core.exe "中文 桥接/P-BOX Core.exe"
+          Invoke-WebRequest -Uri 'https://github.com/basil00/WinDivert/releases/download/v2.2.2/WinDivert-2.2.2-A.zip' -OutFile driver.zip
+          $zip=[IO.Compression.ZipFile]::OpenRead((Resolve-Path driver.zip))
+          $sys='common/windivert/assets/WinDivert64.sys'
+          try {
+            $entry=$zip.Entries | Where-Object FullName -like '*/x64/WinDivert64.sys'
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,(Join-Path $PWD $sys))
+          } finally { $zip.Dispose() }
+          if ((Get-FileHash $sys).Hash -ne '8da085332782708d8767bcace5327a6ec7283c17cfb85e40b03cd2323a90ddc2') {throw 'invalid driver'}
+          New-Item -ItemType Directory '中文 桥接'
+          $env:CGO_ENABLED='0'
+          go build -mod=readonly -trimpath -buildvcs=false -tags with_gvisor -o '中文 桥接/P-BOX Core.exe' ./cmd/sing-box
       - name: Compile isolated tests
         run: go test -mod=readonly -trimpath -tags pbox_hosted_check -c -o reserved-check.exe ./common/tunbridge
       - name: macOS isolated IPv4 and IPv6
