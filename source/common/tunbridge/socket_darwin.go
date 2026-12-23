@@ -39,4 +39,5 @@ func peer(c net.Conn, pid int) bool {
 	})
 	return e == nil && ok
 }
-func elevated() bool { return os.Geteuid() == 0 }
+func elevated() bool   { return os.Geteuid() == 0 }
+func lowAllowed() bool { return !elevated() }

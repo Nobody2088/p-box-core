@@ -37,7 +37,7 @@ func restricted(t *testing.T, token string) (*exec.Cmd, func()) {
 	if err := windows.SetTokenInformation(low, windows.TokenIntegrityLevel, (*byte)(unsafe.Pointer(&label)), label.Size()); err != nil {
 		t.Fatal(err)
 	}
-	if low.IsElevated() {
+	if !ordinary(low) {
 		t.Fatal("restricted token still elevated")
 	}
 	t.Log("privileged parent / restricted medium integrity child, no admin SID")

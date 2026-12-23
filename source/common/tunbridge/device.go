@@ -23,7 +23,7 @@ type Device struct {
 }
 
 func Open(token string, options *tun.Options) (tun.Tun, error) {
-	if !Valid(token) || options.MTU != MaxIP || elevated() {
+	if !Valid(token) || options.MTU != MaxIP || !lowAllowed() {
 		return nil, invalid
 	}
 	ln, err := listen(token)
